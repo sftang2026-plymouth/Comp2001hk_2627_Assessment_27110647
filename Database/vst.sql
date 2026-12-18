@@ -1,0 +1,283 @@
+USE ProfileDB;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.usp_register
+    @Username VARCHAR(50),
+    @ApiPassword VARCHAR(MAX),
+    @OutputAccessToken VARCHAR(256) OUTPUT,
+    @OutputRefreshToken VARCHAR(256) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM ProfileDB.dbo.user_username WHERE username like @Username)
+    BEGIN
+        DECLARE @InsertedIDs TABLE (ID INT);
+        DECLARE @NOW DATETIME = GETDATE();
+        DECLARE @Salt VARBINARY(16) = CRYPT_GEN_RANDOM(16);
+
+        INSERT INTO ProfileDB.dbo.users (create_at, expire_at)
+        OUTPUT INSERTED.id INTO @InsertedIDs
+        VALUES (@NOW, DATEADD("day", 7, @NOW));
+
+        INSERT INTO ProfileDB.dbo.user_username
+        VALUES (@Username, (SELECT ID FROM @InsertedIDs), @NOW);
+        
+        INSERT INTO ProfileDB.dbo.user_password
+        VALUES ((SELECT ID FROM @InsertedIDs), HASHBYTES('SHA2_256', @Salt + CAST(@ApiPassword AS VARBINARY(256))), @Salt, @NOW);
+
+        DECLARE @RawBytes VARBINARY(256) = 
+            CRYPT_GEN_RANDOM(16) + CAST(';' + @username + ';' + CONVERT(VARCHAR(23), @NOW, 121) + ';' AS VARBINARY(256));
+        DECLARE @AccessToken VARCHAR(256) = CAST('' AS XML).value('xs:base64Binary(sql:variable("@RawBytes"))', 'VARCHAR(256)');
+        
+        UPDATE ProfileDB.dbo.users SET 
+            access_token = @AccessToken, 
+            expire_at = DATEADD(minute, 15, @NOW) 
+            WHERE id = (SELECT ID FROM @InsertedIDs);
+
+        DECLARE @RawBytes2 VARBINARY(256) = 
+            CRYPT_GEN_RANDOM(32) + CAST(';' + @username + ';' + CONVERT(VARCHAR(23), @NOW, 121) + ';' AS VARBINARY(256));
+        DECLARE @RefreshToken VARCHAR(256) = CAST('' AS XML).value('xs:base64Binary(sql:variable("@RawBytes2"))', 'VARCHAR(256)');
+ 
+        INSERT INTO ProfileDB.dbo.user_refreshtoken
+        VALUES ((SELECT ID FROM @InsertedIDs), @RefreshToken, DATEADD(day, 7, @NOW));
+
+        SET @OutputAccessToken = @AccessToken;
+        SET @OutputRefreshToken = @RefreshToken;
+
+        RETURN 0;
+    END
+    ELSE
+        RETURN 1;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.usp_login
+    @Username VARCHAR(50),
+    @ApiPassword VARCHAR(MAX),
+    @OutputAccessToken VARCHAR(256) OUTPUT,
+    @OutputRefreshToken VARCHAR(256) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @User_id BIGINT;
+    DECLARE @NOW DATETIME = GETDATE();
+
+    SELECT @User_id = u.id
+    FROM ProfileDB.dbo.users u
+    OUTER APPLY (
+        SELECT TOP 1 n.username
+        FROM ProfileDB.dbo.user_username n 
+        WHERE u.id = n.user_id
+        ORDER BY n.create_at DESC
+    ) v
+    OUTER APPLY (
+        SELECT TOP 1 p.saltpassword, p.salt
+        FROM ProfileDB.dbo.user_password p
+        WHERE u.id = p.user_id
+        ORDER BY p.create_at DESC
+    ) w
+    WHERE v.username = @Username and w.saltpassword = HASHBYTES('SHA2_256', w.salt + CAST(@ApiPassword AS VARBINARY(256)));
+
+    IF @User_id IS NOT NULL 
+    BEGIN
+        DECLARE @RawBytes VARBINARY(256) = 
+                CRYPT_GEN_RANDOM(16) + CAST(';' + @username + ';' + CONVERT(VARCHAR(23), @NOW, 121) + ';' AS VARBINARY(256));
+        DECLARE @AccessToken VARCHAR(256) = CAST('' AS XML).value('xs:base64Binary(sql:variable("@RawBytes"))', 'VARCHAR(256)');
+        
+        UPDATE ProfileDB.dbo.users SET 
+            access_token = @AccessToken, 
+            expire_at = DATEADD(minute, 15, @NOW) 
+            WHERE id = @User_id;
+
+        DECLARE @RawBytes2 VARBINARY(256) = 
+            CRYPT_GEN_RANDOM(32) + CAST(';' + @username + ';' + CONVERT(VARCHAR(23), @NOW, 121) + ';' AS VARBINARY(256));
+        DECLARE @RefreshToken VARCHAR(256) = CAST('' AS XML).value('xs:base64Binary(sql:variable("@RawBytes2"))', 'VARCHAR(256)');
+
+        INSERT INTO ProfileDB.dbo.user_refreshtoken
+        VALUES (@User_id, @RefreshToken, DATEADD(day, 7, @NOW));
+
+        SET @OutputAccessToken = @AccessToken;
+        SET @OutputRefreshToken = @RefreshToken;
+
+        RETURN 0;
+    END;
+    ELSE
+        RETURN 1;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.usp_check_token
+    @AccessToken VARCHAR(MAX),
+    @RefreshToken VARCHAR(MAX),
+    @User_id BIGINT OUTPUT,
+    @OutputAccessToken VARCHAR(MAX) OUTPUT,
+    @OutputRefreshToken VARCHAR(MAX) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @NOW DATETIME = GETDATE();
+
+    IF EXISTS (
+        SELECT 1
+        FROM ProfileDB.dbo.users u
+        OUTER APPLY (
+            SELECT TOP 1 n.refresh_token, n.expire_at
+            FROM ProfileDB.dbo.user_refreshtoken n 
+            WHERE u.id = n.user_id
+            ORDER BY n.expire_at DESC
+        ) r
+        WHERE u.access_token like @AccessToken and r.refresh_token like @RefreshToken
+            and r.expire_at >= @NOW
+    )
+    BEGIN
+        IF NOT EXISTS (
+            SELECT 1
+            FROM ProfileDB.dbo.users u
+            WHERE u.access_token like @AccessToken and u.expire_at >= @NOW
+        )
+        BEGIN
+            DECLARE @Username VARCHAR(50);
+
+            SELECT @User_id = u.id, @Username = v.username
+            FROM ProfileDB.dbo.users u
+            OUTER APPLY (
+                SELECT TOP 1 n.username
+                FROM ProfileDB.dbo.user_username n 
+                WHERE u.id = n.user_id
+                ORDER BY n.create_at DESC
+            ) v
+            WHERE u.access_token like @AccessToken;
+
+            DECLARE @RawBytes VARBINARY(256) = 
+                    CRYPT_GEN_RANDOM(16) + CAST(';' + @Username + ';' + CONVERT(VARCHAR(23), @NOW, 121) + ';' AS VARBINARY(256));
+            DECLARE @NewAccessToken VARCHAR(256) = CAST('' AS XML).value('xs:base64Binary(sql:variable("@RawBytes"))', 'VARCHAR(256)');
+            
+            UPDATE ProfileDB.dbo.users SET 
+                access_token = @AccessToken, 
+                expire_at = DATEADD(minute, 15, @NOW) 
+                WHERE id = @User_id;
+
+            DECLARE @RawBytes2 VARBINARY(256) = 
+                CRYPT_GEN_RANDOM(32) + CAST(';' + @Username + ';' + CONVERT(VARCHAR(23), @NOW, 121) + ';' AS VARBINARY(256));
+            DECLARE @NewRefreshToken VARCHAR(256) = CAST('' AS XML).value('xs:base64Binary(sql:variable("@RawBytes2"))', 'VARCHAR(256)');
+
+            INSERT INTO ProfileDB.dbo.user_refreshtoken
+            VALUES (@User_id, @RefreshToken, DATEADD(day, 7, @NOW));          
+
+            SET @OutputAccessToken = @NewAccessToken;
+            SET @OutputRefreshToken = @NewRefreshToken;
+
+            RETURN 0;
+        END;
+        ELSE
+            SET @OutputAccessToken = @AccessToken;
+            SET @OutputRefreshToken = @RefreshToken;
+
+            RETURN 0;
+    END;
+    ELSE
+        RETURN 1;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.usp_set_twofa
+    @AccessToken VARCHAR(MAX),
+    @RefreshToken VARCHAR(MAX),
+    @TotpSecret TEXT,
+    @RecoveryCode TEXT,
+    @OutputAccessToken VARCHAR(MAX) OUTPUT,
+    @OutputRefreshToken VARCHAR(MAX) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @User_id BIGINT;
+    EXEC dbo.usp_check_token
+        @AccessToken = @AccessToken,
+        @RefreshToken = @RefreshToken,
+        @User_id = @User_id OUTPUT,
+        @OutputAccessToken = @OutputAccessToken OUTPUT,
+        @OutputRefreshToken = @OutputRefreshToken OUTPUT;
+
+    IF @User_id IS NOT NULL
+    BEGIN
+        UPDATE ProfileDB.dbo.users SET 
+            twofa_totp_secret = @TotpSecret, 
+            twofa_recovery_codes = @RecoveryCode
+            WHERE id = @User_id;
+
+        RETURN 0;
+    END;
+    ELSE
+        RETURN 1;
+END;
+GO
+
+
+CREATE OR ALTER PROCEDURE dbo.usp_get_twofa
+    @AccessToken VARCHAR(MAX),
+    @RefreshToken VARCHAR(MAX),
+    @TotpSecret TEXT OUTPUT,
+    @OutputAccessToken VARCHAR(MAX) OUTPUT,
+    @OutputRefreshToken VARCHAR(MAX) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @User_id BIGINT;
+    EXEC dbo.usp_check_token
+        @AccessToken = @AccessToken,
+        @RefreshToken = @RefreshToken,
+        @User_id = @User_id OUTPUT,
+        @OutputAccessToken = @OutputAccessToken OUTPUT,
+        @OutputRefreshToken = @OutputRefreshToken OUTPUT;
+
+    IF @User_id IS NOT NULL
+    BEGIN
+        SELECT @TotpSecret = u.twofa_totp_secret
+        FROM ProfileDB.dbo.users u
+        WHERE u.id = @User_id;
+
+        RETURN 0;
+    END;
+    ELSE
+        RETURN 1;
+END;
+GO
+
+
+CREATE OR ALTER PROCEDURE dbo.usp_change_password
+    @AccessToken VARCHAR(MAX),
+    @RefreshToken VARCHAR(MAX),
+    @ApiPassword VARCHAR(MAX),
+    @OutputAccessToken VARCHAR(MAX) OUTPUT,
+    @OutputRefreshToken VARCHAR(MAX) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @User_id BIGINT;
+    EXEC dbo.usp_check_token
+        @AccessToken = @AccessToken,
+        @RefreshToken = @RefreshToken,
+        @User_id = @User_id OUTPUT,
+        @OutputAccessToken = @OutputAccessToken OUTPUT,
+        @OutputRefreshToken = @OutputRefreshToken OUTPUT;
+
+    IF @User_id IS NOT NULL
+    BEGIN
+        DECLARE @NOW DATETIME = GETDATE();
+        DECLARE @Salt VARBINARY(16) = CRYPT_GEN_RANDOM(16);
+
+        INSERT INTO ProfileDB.dbo.user_password
+        VALUES (@User_id, HASHBYTES('SHA2_256', @Salt + CAST(@ApiPassword AS VARBINARY(256))), @Salt, @NOW);
+
+        RETURN 0;
+    END;
+    ELSE
+        RETURN 1;
+END;
+GO
