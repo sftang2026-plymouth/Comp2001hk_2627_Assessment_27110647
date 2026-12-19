@@ -68,6 +68,7 @@ CREATE TABLE ProfileDB.dbo.user_preference (
     user_id  BIGINT,
     preference VARCHAR(10),
     CONSTRAINT FK_user_preference_users FOREIGN KEY (user_id) REFERENCES ProfileDB.dbo.users (id),
+    CONSTRAINT UQ_user_preference_userid_preference UNIQUE (user_id, preference),
     CHECK (preference IN (
         'walk', 'jog', 'run', 'hike', 'bike', 'drive', 'swim', 'dive',
         'solo', 'pet', 'couple', 'group',
@@ -77,6 +78,8 @@ CREATE TABLE ProfileDB.dbo.user_preference (
 END;
 GO
 
+USE ProfileDB;
+GO
 
 IF TYPE_ID(N'dbo.PreferenceList') IS NULL
 BEGIN

@@ -78,7 +78,9 @@ BEGIN
         WHERE u.id = p.user_id
         ORDER BY p.create_at DESC
     ) w
-    WHERE v.username = @Username and w.saltpassword = HASHBYTES('SHA2_256', w.salt + CAST(@ApiPassword AS VARBINARY(256)));
+    WHERE v.username = @Username 
+        and w.saltpassword = HASHBYTES('SHA2_256', w.salt + CAST(@ApiPassword AS VARBINARY(256)))
+        and u.delete_at is null;
 
     IF @User_id IS NOT NULL 
     BEGIN
@@ -126,7 +128,7 @@ BEGIN
         OUTER APPLY (
             SELECT TOP 1 n.refresh_token, n.expire_at
             FROM ProfileDB.dbo.user_refreshtoken n 
-            WHERE u.id = n.user_id
+            WHERE u.id = n.user_id and u.delete_at is null
             ORDER BY n.expire_at DESC
         ) r
         WHERE u.access_token like @AccessToken and r.refresh_token like @RefreshToken
@@ -173,6 +175,11 @@ BEGIN
             RETURN 0;
         END;
         ELSE
+
+            SELECT @User_id = u.id
+            FROM ProfileDB.dbo.users u
+            WHERE u.access_token like @AccessToken;
+
             SET @OutputAccessToken = @AccessToken;
             SET @OutputRefreshToken = @RefreshToken;
 
@@ -267,7 +274,12 @@ BEGIN
         @OutputAccessToken = @OutputAccessToken OUTPUT,
         @OutputRefreshToken = @OutputRefreshToken OUTPUT;
 
-    IF @User_id IS NOT NULL
+    IF NOT EXISTS (
+        SELECT 1
+        FROM user_password w
+        WHERE w.user_id = @User_id 
+        and w.saltpassword = HASHBYTES('SHA2_256', w.salt + CAST(@ApiPassword AS VARBINARY(256)))
+    )
     BEGIN
         DECLARE @NOW DATETIME = GETDATE();
         DECLARE @Salt VARBINARY(16) = CRYPT_GEN_RANDOM(16);
@@ -278,6 +290,151 @@ BEGIN
         RETURN 0;
     END;
     ELSE
+        SET @OutputAccessToken = NULL;
+        SET @OutputRefreshToken = NULL;
         RETURN 1;
+END;
+GO
+
+
+
+CREATE OR ALTER PROCEDURE dbo.usp_update_preference
+    @AccessToken VARCHAR(MAX),
+    @RefreshToken VARCHAR(MAX),
+    @UserPreferences dbo.PreferenceList READONLY,
+    @OutputAccessToken VARCHAR(MAX) OUTPUT,
+    @OutputRefreshToken VARCHAR(MAX) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @User_id BIGINT;
+    EXEC dbo.usp_check_token
+        @AccessToken = @AccessToken,
+        @RefreshToken = @RefreshToken,
+        @User_id = @User_id OUTPUT,
+        @OutputAccessToken = @OutputAccessToken OUTPUT,
+        @OutputRefreshToken = @OutputRefreshToken OUTPUT;
+
+    IF @User_id IS NOT NULL
+    BEGIN
+        INSERT INTO ProfileDB.dbo.user_preference
+        SELECT @User_id, p.preference
+        FROM @UserPreferences AS p
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM ProfileDB.dbo.user_preference AS t
+            WHERE t.user_id = @User_id and t.preference = p.preference
+        );
+
+        DELETE t
+        FROM ProfileDB.dbo.user_preference AS t
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM @UserPreferences AS p
+            WHERE t.user_id = @User_id and t.preference = p.preference
+        );
+
+        RETURN 0;
+    END;
+    ELSE
+        RETURN 1;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.usp_update_profile
+    @AccessToken VARCHAR(MAX),
+    @RefreshToken VARCHAR(MAX),
+    @CountryCode VARCHAR(3),
+    @LanguageCode VARCHAR(42),
+    @Email VARCHAR(64),
+    @ProfilePic TEXT,
+    @OutputAccessToken VARCHAR(MAX) OUTPUT,
+    @OutputRefreshToken VARCHAR(MAX) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @User_id BIGINT;
+    EXEC dbo.usp_check_token
+        @AccessToken = @AccessToken,
+        @RefreshToken = @RefreshToken,
+        @User_id = @User_id OUTPUT,
+        @OutputAccessToken = @OutputAccessToken OUTPUT,
+        @OutputRefreshToken = @OutputRefreshToken OUTPUT;
+
+    IF @User_id IS NOT NULL
+    BEGIN
+        UPDATE ProfileDB.dbo.users SET 
+            country_code = @CountryCode,
+            language_code = @LanguageCode,
+            email = @Email,
+            profile_pic = @ProfilePic
+            WHERE id = @User_id;
+
+        RETURN 0;
+    END;
+    ELSE
+        RETURN 1;
+END;
+GO
+
+
+CREATE OR ALTER PROCEDURE dbo.usp_delete_profile
+    @AccessToken VARCHAR(MAX),
+    @RefreshToken VARCHAR(MAX),
+    @OutputAccessToken VARCHAR(MAX) OUTPUT,
+    @OutputRefreshToken VARCHAR(MAX) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @User_id BIGINT;
+    EXEC dbo.usp_check_token
+        @AccessToken = @AccessToken,
+        @RefreshToken = @RefreshToken,
+        @User_id = @User_id OUTPUT,
+        @OutputAccessToken = @OutputAccessToken OUTPUT,
+        @OutputRefreshToken = @OutputRefreshToken OUTPUT;
+
+    IF @User_id IS NOT NULL
+    BEGIN
+        DECLARE @NOW DATETIME = GETDATE();
+        UPDATE ProfileDB.dbo.users SET 
+            delete_at = @NOW
+            WHERE id = @User_id;
+
+        IF @@ROWCOUNT = 1
+        BEGIN
+            SET @OutputAccessToken = NULL;
+            SET @OutputRefreshToken = NULL;
+            RETURN 0;
+        END;
+        ELSE
+            RETURN 1;
+    END;
+    ELSE
+        RETURN 1;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.usp_delete_all_expire_user
+AS
+BEGIN
+    BEGIN TRY
+        BEGIN TRANSACTION
+
+        DECLARE @NOW DATETIME = GETDATE();
+
+        DELETE u FROM ProfileDB.dbo.users u
+        WHERE u.delete_at is not null and DATEADD("day", 30, u.delete_at) <= @NOW
+
+        COMMIT TRANSACTION
+    END TRY
+    BEGIN CATCH
+        IF @@TRANCOUNT > 0
+            ROLLBACK TRANSACTION
+        THROW;
+    END CATCH;
 END;
 GO
