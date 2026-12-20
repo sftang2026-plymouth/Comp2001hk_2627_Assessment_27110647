@@ -48,6 +48,7 @@ BEGIN
         RETURN 0;
     END
     ELSE
+        THROW 50003, 'Username is used', 1;
         RETURN 1;
 END;
 GO
@@ -106,6 +107,7 @@ BEGIN
         RETURN 0;
     END;
     ELSE
+        THROW 50001, 'Username or Password incorrect.', 1;
         RETURN 1;
 END;
 GO
@@ -186,6 +188,7 @@ BEGIN
             RETURN 0;
     END;
     ELSE
+        THROW 50002, 'Token expire, please login again.', 1;
         RETURN 1;
 END;
 GO
@@ -292,6 +295,7 @@ BEGIN
     ELSE
         SET @OutputAccessToken = NULL;
         SET @OutputRefreshToken = NULL;
+        THROW 50004, 'Do not use previous password', 1;
         RETURN 1;
 END;
 GO
@@ -380,7 +384,7 @@ END;
 GO
 
 
-CREATE OR ALTER PROCEDURE dbo.usp_delete_profile
+CREATE OR ALTER PROCEDURE dbo.usp_delete_me
     @AccessToken VARCHAR(MAX),
     @RefreshToken VARCHAR(MAX),
     @OutputAccessToken VARCHAR(MAX) OUTPUT,
@@ -418,6 +422,68 @@ BEGIN
 END;
 GO
 
+
+CREATE OR ALTER PROCEDURE dbo.usp_delete_user
+    @AccessToken VARCHAR(MAX),
+    @RefreshToken VARCHAR(MAX),
+    @Username VARCHAR(50),
+    @OutputAccessToken VARCHAR(MAX) OUTPUT,
+    @OutputRefreshToken VARCHAR(MAX) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @User_id BIGINT;
+    DECLARE @User_role VARCHAR(10);
+    EXEC dbo.usp_check_token
+        @AccessToken = @AccessToken,
+        @RefreshToken = @RefreshToken,
+        @User_id = @User_id OUTPUT,
+        @OutputAccessToken = @OutputAccessToken OUTPUT,
+        @OutputRefreshToken = @OutputRefreshToken OUTPUT;
+
+    SELECT @User_role = u.user_role
+    FROM ProfileDB.dbo.users u
+    WHERE u.id = @User_id
+
+    IF @User_id IS NOT NULL AND @User_role = 'admin'
+    BEGIN
+        DECLARE @User_id_delete BIGINT;
+        SELECT @User_id_delete = u.id
+        FROM ProfileDB.dbo.users u
+        OUTER APPLY (
+            SELECT TOP 1 n.username
+            FROM ProfileDB.dbo.user_username n 
+            WHERE u.id = n.user_id
+            ORDER BY n.create_at DESC
+        ) v
+        WHERE v.username = @Username and u.delete_at is null;
+
+        IF @User_id_delete IS NOT NULL
+        BEGIN
+            DECLARE @NOW DATETIME = GETDATE();
+            UPDATE ProfileDB.dbo.users SET 
+                delete_at = @NOW
+                WHERE id = @User_id_delete;
+
+            IF @@ROWCOUNT = 1
+            BEGIN
+                SET @OutputAccessToken = NULL;
+                SET @OutputRefreshToken = NULL;
+                RETURN 0;
+            END;
+            ELSE
+                RETURN 1;
+        END;
+        ELSE
+            RETURN 1;
+    END;
+    ELSE
+        THROW 50005, 'User role has no permission to access', 1;
+        RETURN 1;
+END;
+GO
+
 CREATE OR ALTER PROCEDURE dbo.usp_delete_all_expire_user
 AS
 BEGIN
@@ -436,5 +502,196 @@ BEGIN
             ROLLBACK TRANSACTION
         THROW;
     END CATCH;
+END;
+GO
+
+
+CREATE OR ALTER PROCEDURE dbo.usp_update_username
+    @AccessToken VARCHAR(MAX),
+    @RefreshToken VARCHAR(MAX),
+    @Username VARCHAR(50) OUTPUT,
+    @OutputAccessToken VARCHAR(MAX) OUTPUT,
+    @OutputRefreshToken VARCHAR(MAX) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @User_id BIGINT;
+    EXEC dbo.usp_check_token
+        @AccessToken = @AccessToken,
+        @RefreshToken = @RefreshToken,
+        @User_id = @User_id OUTPUT,
+        @OutputAccessToken = @OutputAccessToken OUTPUT,
+        @OutputRefreshToken = @OutputRefreshToken OUTPUT;
+
+    IF EXISTS (SELECT 1 FROM ProfileDB.dbo.user_username WHERE username like @Username)
+        THROW 50003, 'Username is used', 1;
+
+    DECLARE @NOW DATETIME = GETDATE();
+
+    INSERT INTO ProfileDB.dbo.user_username
+    VALUES (@Username, @User_id, @NOW);
+
+    RETURN 0;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.usp_get_me
+    @AccessToken VARCHAR(MAX),
+    @RefreshToken VARCHAR(MAX),
+    @OutputAccessToken VARCHAR(MAX) OUTPUT,
+    @OutputRefreshToken VARCHAR(MAX) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @User_id BIGINT;
+    EXEC dbo.usp_check_token
+        @AccessToken = @AccessToken,
+        @RefreshToken = @RefreshToken,
+        @User_id = @User_id OUTPUT,
+        @OutputAccessToken = @OutputAccessToken OUTPUT,
+        @OutputRefreshToken = @OutputRefreshToken OUTPUT;
+
+    IF @User_id IS NOT NULL
+    BEGIN
+        SELECT v.username, u.country_code, u.language_code, u.email, u.profile_pic, u.user_role
+        FROM ProfileDB.dbo.users u
+        OUTER APPLY (
+            SELECT TOP 1 n.username
+            FROM ProfileDB.dbo.user_username n 
+            WHERE u.id = n.user_id
+            ORDER BY n.create_at DESC
+        ) v
+        WHERE u.id = @User_id and u.delete_at is null;
+    
+        RETURN 0;
+    END;
+    ELSE
+        RETURN 1;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.usp_get_user
+    @AccessToken VARCHAR(MAX),
+    @RefreshToken VARCHAR(MAX),
+    @Username VARCHAR(50),
+    @OutputAccessToken VARCHAR(MAX) OUTPUT,
+    @OutputRefreshToken VARCHAR(MAX) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @User_id BIGINT;
+    EXEC dbo.usp_check_token
+        @AccessToken = @AccessToken,
+        @RefreshToken = @RefreshToken,
+        @User_id = @User_id OUTPUT,
+        @OutputAccessToken = @OutputAccessToken OUTPUT,
+        @OutputRefreshToken = @OutputRefreshToken OUTPUT;
+
+    IF @User_id IS NOT NULL
+    BEGIN
+        SELECT v.username, u.country_code, u.language_code, u.email, u.profile_pic, u.user_role
+        FROM ProfileDB.dbo.users u
+        OUTER APPLY (
+            SELECT TOP 1 n.username
+            FROM ProfileDB.dbo.user_username n 
+            WHERE u.id = n.user_id
+            ORDER BY n.create_at DESC
+        ) v
+        WHERE v.username = @Username and u.delete_at is null;
+    
+        RETURN 0;
+    END;
+    ELSE
+        RETURN 1;
+END;
+GO
+
+
+
+CREATE OR ALTER PROCEDURE dbo.usp_get_all_users
+    @AccessToken VARCHAR(MAX),
+    @RefreshToken VARCHAR(MAX),
+    @OutputAccessToken VARCHAR(MAX) OUTPUT,
+    @OutputRefreshToken VARCHAR(MAX) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @User_id BIGINT;
+    DECLARE @User_role VARCHAR(10);
+    EXEC dbo.usp_check_token
+        @AccessToken = @AccessToken,
+        @RefreshToken = @RefreshToken,
+        @User_id = @User_id OUTPUT,
+        @OutputAccessToken = @OutputAccessToken OUTPUT,
+        @OutputRefreshToken = @OutputRefreshToken OUTPUT;
+
+    SELECT @User_role = u.user_role
+    FROM ProfileDB.dbo.users u
+    WHERE u.id = @User_id
+
+    IF @User_id IS NOT NULL AND @User_role = 'admin'
+    BEGIN
+        SELECT * FROM dbo.vw_active_users;
+    
+        RETURN 0;
+    END;
+    ELSE
+        THROW 50005, 'User role has no permission to access', 1;
+        RETURN 1;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.usp_get_dashboard
+    @AccessToken VARCHAR(MAX),
+    @RefreshToken VARCHAR(MAX),
+    @OutputAccessToken VARCHAR(MAX) OUTPUT,
+    @OutputRefreshToken VARCHAR(MAX) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @User_id BIGINT;
+    EXEC dbo.usp_check_token
+        @AccessToken = @AccessToken,
+        @RefreshToken = @RefreshToken,
+        @User_id = @User_id OUTPUT,
+        @OutputAccessToken = @OutputAccessToken OUTPUT,
+        @OutputRefreshToken = @OutputRefreshToken OUTPUT;
+
+    IF @User_id IS NOT NULL
+    BEGIN
+        
+    
+        RETURN 0;
+    END;
+    ELSE
+        RETURN 1;
+END;
+GO
+
+CREATE OR ALTER VIEW dbo.vw_active_users AS
+SELECT v.username, u.country_code, u.language_code, u.email, u.profile_pic, u.user_role
+FROM ProfileDB.dbo.users u
+OUTER APPLY (
+    SELECT TOP 1 n.username
+    FROM ProfileDB.dbo.user_username n 
+    WHERE u.id = n.user_id
+    ORDER BY n.create_at DESC
+) v
+WHERE u.delete_at is null;
+GO
+
+
+CREATE OR ALTER TRIGGER dbo.trg_user_log
+ON ProfileDB.dbo.users
+AFTER UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
 END;
 GO
