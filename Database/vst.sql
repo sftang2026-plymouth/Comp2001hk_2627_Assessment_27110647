@@ -635,7 +635,7 @@ BEGIN
 
     IF @User_id IS NOT NULL AND @User_role = 'admin'
     BEGIN
-        SELECT * FROM dbo.vw_active_users;
+        SELECT * FROM ProfileDB.dbo.vw_active_users;
     
         RETURN 0;
     END;
@@ -683,6 +683,33 @@ OUTER APPLY (
     ORDER BY n.create_at DESC
 ) v
 WHERE u.delete_at is null;
+GO
+
+CREATE OR ALTER VIEW dbo.vw_user_preferences AS
+select user_id,
+    new_preference,
+    case when new_preference like '% walk %' then 1 else 0 end as walk,
+    case when new_preference like '% jog %' then 1 else 0 end as jog,
+    case when new_preference like '% run %' then 1 else 0 end as run,
+    case when new_preference like '% hike %' then 1 else 0 end as hike,
+    case when new_preference like '% drive %' then 1 else 0 end as drive,
+    case when new_preference like '% swim %' then 1 else 0 end as swim,
+    case when new_preference like '% dive %' then 1 else 0 end as dive,
+    case when new_preference like '% solo %' then 1 else 0 end as solo,
+    case when new_preference like '% pet %' then 1 else 0 end as pet,
+    case when new_preference like '% couple %' then 1 else 0 end as couple,
+    case when new_preference like '% group %' then 1 else 0 end as g,
+    case when new_preference like '% street %' then 1 else 0 end as street,
+    case when new_preference like '% park %' then 1 else 0 end as park,
+    case when new_preference like '% heritage %' then 1 else 0 end as heritage,
+    case when new_preference like '% hill %' then 1 else 0 end as hill,
+    case when new_preference like '% forest %' then 1 else 0 end as forest,
+    case when new_preference like '% beach %' then 1 else 0 end as beach
+from (
+    select user_id, string_agg(' ' + preference + ' ', '|') as new_preference
+    from ProfileDB.dbo.user_preference
+    group by user_id
+) as p
 GO
 
 
