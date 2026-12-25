@@ -645,7 +645,7 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_get_dashboard
+CREATE OR ALTER PROCEDURE dbo.usp_get_user_stat
     @AccessToken VARCHAR(MAX),
     @RefreshToken VARCHAR(MAX),
     @OutputAccessToken VARCHAR(MAX) OUTPUT,
@@ -664,7 +664,40 @@ BEGIN
 
     IF @User_id IS NOT NULL
     BEGIN
-        
+        SELECT a.total_distance, a.total_activity_count, a.total_activity_time, 
+            a.total_trail_count, a.total_site_visit_count
+        FROM ActivityDB.dbo.vw_get_stat a
+        WHERE a.user_id = @User_id
+    
+        RETURN 0;
+    END;
+    ELSE
+        RETURN 1;
+END;
+GO
+
+CREATE OR ALTER PROCEDURE dbo.usp_get_saved_trail
+    @AccessToken VARCHAR(MAX),
+    @RefreshToken VARCHAR(MAX),
+    @OutputAccessToken VARCHAR(MAX) OUTPUT,
+    @OutputRefreshToken VARCHAR(MAX) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @User_id BIGINT;
+    EXEC dbo.usp_check_token
+        @AccessToken = @AccessToken,
+        @RefreshToken = @RefreshToken,
+        @User_id = @User_id OUTPUT,
+        @OutputAccessToken = @OutputAccessToken OUTPUT,
+        @OutputRefreshToken = @OutputRefreshToken OUTPUT;
+
+    IF @User_id IS NOT NULL
+    BEGIN
+        SELECT b.name, b.lat_lng_z, b.description, b.difficulty, b.type, b.thumbnail
+        FROM TrailDB.dbo.vw_bookmarks b
+        WHERE b.user_id = @User_id
     
         RETURN 0;
     END;
@@ -720,5 +753,14 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
+    IF NOT EXISTS (SELECT 1 FROM inserted) RETURN;
+
+    INSERT INTO ProfileDB.dbo.user_audit_log (
+        user_id, old_user_role, new_user_role, update_by, update_at
+    )
+    SELECT i.id, d.user_role, i.user_role, SUSER_SNAME(), GETDATE()
+    FROM inserted i
+    INNER JOIN deleted d ON i.id = d.id
+    WHERE ISNULL(i.user_role, '') <> ISNULL(d.user_role, '');
 END;
 GO

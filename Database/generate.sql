@@ -78,6 +78,19 @@ CREATE TABLE ProfileDB.dbo.user_preference (
 END;
 GO
 
+IF OBJECT_ID(N'ProfileDB.dbo.user_audit_log', N'U') IS NULL
+BEGIN
+CREATE TABLE ProfileDB.dbo.user_audit_log (
+    user_id  BIGINT,
+    old_user_role VARCHAR(10),
+    new_user_role VARCHAR(10),
+    update_by VARCHAR(50),
+    update_at DATETIME,
+    CONSTRAINT FK_user_audit_log_users FOREIGN KEY (user_id) REFERENCES ProfileDB.dbo.users (id)
+);
+END;
+GO
+
 USE ProfileDB;
 GO
 
