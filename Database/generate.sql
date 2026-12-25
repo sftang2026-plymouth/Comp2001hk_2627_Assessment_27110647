@@ -4,9 +4,15 @@ BEGIN
 END;
 GO
 
-IF OBJECT_ID(N'ProfileDB.dbo.users', N'U') IS NULL
+IF NOT EXISTS (SELECT name FROM sys.schemas WHERE name = N'CW1')
 BEGIN
-CREATE TABLE ProfileDB.dbo.users (
+    EXEC('CREATE SCHEMA CW1 AUTHORIZATION dbo');
+END;
+GO
+
+IF OBJECT_ID(N'ProfileDB.CW1.users', N'U') IS NULL
+BEGIN
+CREATE TABLE ProfileDB.CW1.users (
     id BIGINT IDENTITY(1,1) NOT NULL,
     country_code VARCHAR(3),
     language_code VARCHAR(42),
@@ -27,47 +33,47 @@ END;
 GO
 
 
-IF OBJECT_ID(N'ProfileDB.dbo.user_username', N'U') IS NULL
+IF OBJECT_ID(N'ProfileDB.CW1.user_username', N'U') IS NULL
 BEGIN
-CREATE TABLE ProfileDB.dbo.user_username (
+CREATE TABLE ProfileDB.CW1.user_username (
     username VARCHAR(50) NOT NULL,
     user_id  BIGINT,
     create_at DATETIME NOT NULL,
     CONSTRAINT PK_user_username PRIMARY KEY (username),
-    CONSTRAINT FK_user_username_users FOREIGN KEY (user_id) REFERENCES ProfileDB.dbo.users (id)
+    CONSTRAINT FK_user_username_users FOREIGN KEY (user_id) REFERENCES ProfileDB.CW1.users (id)
 );
 END;
 GO
 
-IF OBJECT_ID(N'ProfileDB.dbo.user_password', N'U') IS NULL
+IF OBJECT_ID(N'ProfileDB.CW1.user_password', N'U') IS NULL
 BEGIN
-CREATE TABLE ProfileDB.dbo.user_password (
+CREATE TABLE ProfileDB.CW1.user_password (
     user_id  BIGINT,
     saltpassword VARBINARY(MAX) NOT NULL,
     salt VARBINARY(MAX) NOT NULL,
     create_at DATETIME NOT NULL,
-    CONSTRAINT FK_user_password_users FOREIGN KEY (user_id) REFERENCES ProfileDB.dbo.users (id)
+    CONSTRAINT FK_user_password_users FOREIGN KEY (user_id) REFERENCES ProfileDB.CW1.users (id)
 );
 END;
 GO
 
-IF OBJECT_ID(N'ProfileDB.dbo.user_refreshtoken', N'U') IS NULL
+IF OBJECT_ID(N'ProfileDB.CW1.user_refreshtoken', N'U') IS NULL
 BEGIN
-CREATE TABLE ProfileDB.dbo.user_refreshtoken (
+CREATE TABLE ProfileDB.CW1.user_refreshtoken (
     user_id  BIGINT,
     refresh_token VARCHAR(MAX) NOT NULL,
     expire_at DATETIME NOT NULL,
-    CONSTRAINT FK_user_refreshtoken_users FOREIGN KEY (user_id) REFERENCES ProfileDB.dbo.users (id)
+    CONSTRAINT FK_user_refreshtoken_users FOREIGN KEY (user_id) REFERENCES ProfileDB.CW1.users (id)
 );
 END;
 GO
 
-IF OBJECT_ID(N'ProfileDB.dbo.user_preference', N'U') IS NULL
+IF OBJECT_ID(N'ProfileDB.CW1.user_preference', N'U') IS NULL
 BEGIN
-CREATE TABLE ProfileDB.dbo.user_preference (
+CREATE TABLE ProfileDB.CW1.user_preference (
     user_id  BIGINT,
     preference VARCHAR(10),
-    CONSTRAINT FK_user_preference_users FOREIGN KEY (user_id) REFERENCES ProfileDB.dbo.users (id),
+    CONSTRAINT FK_user_preference_users FOREIGN KEY (user_id) REFERENCES ProfileDB.CW1.users (id),
     CONSTRAINT UQ_user_preference_userid_preference UNIQUE (user_id, preference),
     CHECK (preference IN (
         'walk', 'jog', 'run', 'hike', 'bike', 'drive', 'swim', 'dive',
@@ -78,15 +84,15 @@ CREATE TABLE ProfileDB.dbo.user_preference (
 END;
 GO
 
-IF OBJECT_ID(N'ProfileDB.dbo.user_audit_log', N'U') IS NULL
+IF OBJECT_ID(N'ProfileDB.CW1.user_audit_log', N'U') IS NULL
 BEGIN
-CREATE TABLE ProfileDB.dbo.user_audit_log (
+CREATE TABLE ProfileDB.CW1.user_audit_log (
     user_id  BIGINT,
     old_user_role VARCHAR(10),
     new_user_role VARCHAR(10),
     update_by VARCHAR(50),
     update_at DATETIME,
-    CONSTRAINT FK_user_audit_log_users FOREIGN KEY (user_id) REFERENCES ProfileDB.dbo.users (id)
+    CONSTRAINT FK_user_audit_log_users FOREIGN KEY (user_id) REFERENCES ProfileDB.CW1.users (id)
 );
 END;
 GO
@@ -94,9 +100,9 @@ GO
 USE ProfileDB;
 GO
 
-IF TYPE_ID(N'dbo.PreferenceList') IS NULL
+IF TYPE_ID(N'CW1.PreferenceList') IS NULL
 BEGIN
-CREATE TYPE dbo.PreferenceList AS TABLE (
+CREATE TYPE CW1.PreferenceList AS TABLE (
     preference VARCHAR(10) NOT NULL PRIMARY KEY
 );
 END;

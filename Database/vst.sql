@@ -1,7 +1,7 @@
 USE ProfileDB;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_register
+CREATE OR ALTER PROCEDURE CW1.usp_register
     @Username VARCHAR(50),
     @ApiPassword VARCHAR(MAX),
     @OutputAccessToken VARCHAR(256) OUTPUT,
@@ -10,27 +10,27 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    IF NOT EXISTS (SELECT 1 FROM ProfileDB.dbo.user_username WHERE username like @Username)
+    IF NOT EXISTS (SELECT 1 FROM ProfileDB.CW1.user_username WHERE username like @Username)
     BEGIN
         DECLARE @InsertedIDs TABLE (ID INT);
         DECLARE @NOW DATETIME = GETDATE();
         DECLARE @Salt VARBINARY(16) = CRYPT_GEN_RANDOM(16);
 
-        INSERT INTO ProfileDB.dbo.users (create_at, expire_at)
+        INSERT INTO ProfileDB.CW1.users (create_at, expire_at)
         OUTPUT INSERTED.id INTO @InsertedIDs
         VALUES (@NOW, DATEADD("day", 7, @NOW));
 
-        INSERT INTO ProfileDB.dbo.user_username
+        INSERT INTO ProfileDB.CW1.user_username
         VALUES (@Username, (SELECT ID FROM @InsertedIDs), @NOW);
         
-        INSERT INTO ProfileDB.dbo.user_password
+        INSERT INTO ProfileDB.CW1.user_password
         VALUES ((SELECT ID FROM @InsertedIDs), HASHBYTES('SHA2_256', @Salt + CAST(@ApiPassword AS VARBINARY(256))), @Salt, @NOW);
 
         DECLARE @RawBytes VARBINARY(256) = 
             CRYPT_GEN_RANDOM(16) + CAST(';' + @username + ';' + CONVERT(VARCHAR(23), @NOW, 121) + ';' AS VARBINARY(256));
         DECLARE @AccessToken VARCHAR(256) = CAST('' AS XML).value('xs:base64Binary(sql:variable("@RawBytes"))', 'VARCHAR(256)');
         
-        UPDATE ProfileDB.dbo.users SET 
+        UPDATE ProfileDB.CW1.users SET 
             access_token = @AccessToken, 
             expire_at = DATEADD(minute, 15, @NOW) 
             WHERE id = (SELECT ID FROM @InsertedIDs);
@@ -39,7 +39,7 @@ BEGIN
             CRYPT_GEN_RANDOM(32) + CAST(';' + @username + ';' + CONVERT(VARCHAR(23), @NOW, 121) + ';' AS VARBINARY(256));
         DECLARE @RefreshToken VARCHAR(256) = CAST('' AS XML).value('xs:base64Binary(sql:variable("@RawBytes2"))', 'VARCHAR(256)');
  
-        INSERT INTO ProfileDB.dbo.user_refreshtoken
+        INSERT INTO ProfileDB.CW1.user_refreshtoken
         VALUES ((SELECT ID FROM @InsertedIDs), @RefreshToken, DATEADD(day, 7, @NOW));
 
         SET @OutputAccessToken = @AccessToken;
@@ -53,7 +53,7 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_login
+CREATE OR ALTER PROCEDURE CW1.usp_login
     @Username VARCHAR(50),
     @ApiPassword VARCHAR(MAX),
     @OutputAccessToken VARCHAR(256) OUTPUT,
@@ -66,16 +66,16 @@ BEGIN
     DECLARE @NOW DATETIME = GETDATE();
 
     SELECT @User_id = u.id
-    FROM ProfileDB.dbo.users u
+    FROM ProfileDB.CW1.users u
     OUTER APPLY (
         SELECT TOP 1 n.username
-        FROM ProfileDB.dbo.user_username n 
+        FROM ProfileDB.CW1.user_username n 
         WHERE u.id = n.user_id
         ORDER BY n.create_at DESC
     ) v
     OUTER APPLY (
         SELECT TOP 1 p.saltpassword, p.salt
-        FROM ProfileDB.dbo.user_password p
+        FROM ProfileDB.CW1.user_password p
         WHERE u.id = p.user_id
         ORDER BY p.create_at DESC
     ) w
@@ -89,7 +89,7 @@ BEGIN
                 CRYPT_GEN_RANDOM(16) + CAST(';' + @username + ';' + CONVERT(VARCHAR(23), @NOW, 121) + ';' AS VARBINARY(256));
         DECLARE @AccessToken VARCHAR(256) = CAST('' AS XML).value('xs:base64Binary(sql:variable("@RawBytes"))', 'VARCHAR(256)');
         
-        UPDATE ProfileDB.dbo.users SET 
+        UPDATE ProfileDB.CW1.users SET 
             access_token = @AccessToken, 
             expire_at = DATEADD(minute, 15, @NOW) 
             WHERE id = @User_id;
@@ -98,7 +98,7 @@ BEGIN
             CRYPT_GEN_RANDOM(32) + CAST(';' + @username + ';' + CONVERT(VARCHAR(23), @NOW, 121) + ';' AS VARBINARY(256));
         DECLARE @RefreshToken VARCHAR(256) = CAST('' AS XML).value('xs:base64Binary(sql:variable("@RawBytes2"))', 'VARCHAR(256)');
 
-        INSERT INTO ProfileDB.dbo.user_refreshtoken
+        INSERT INTO ProfileDB.CW1.user_refreshtoken
         VALUES (@User_id, @RefreshToken, DATEADD(day, 7, @NOW));
 
         SET @OutputAccessToken = @AccessToken;
@@ -112,7 +112,7 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_check_token
+CREATE OR ALTER PROCEDURE CW1.usp_check_token
     @AccessToken VARCHAR(MAX),
     @RefreshToken VARCHAR(MAX),
     @User_id BIGINT OUTPUT,
@@ -126,10 +126,10 @@ BEGIN
 
     IF EXISTS (
         SELECT 1
-        FROM ProfileDB.dbo.users u
+        FROM ProfileDB.CW1.users u
         OUTER APPLY (
             SELECT TOP 1 n.refresh_token, n.expire_at
-            FROM ProfileDB.dbo.user_refreshtoken n 
+            FROM ProfileDB.CW1.user_refreshtoken n 
             WHERE u.id = n.user_id and u.delete_at is null
             ORDER BY n.expire_at DESC
         ) r
@@ -139,17 +139,17 @@ BEGIN
     BEGIN
         IF NOT EXISTS (
             SELECT 1
-            FROM ProfileDB.dbo.users u
+            FROM ProfileDB.CW1.users u
             WHERE u.access_token like @AccessToken and u.expire_at >= @NOW
         )
         BEGIN
             DECLARE @Username VARCHAR(50);
 
             SELECT @User_id = u.id, @Username = v.username
-            FROM ProfileDB.dbo.users u
+            FROM ProfileDB.CW1.users u
             OUTER APPLY (
                 SELECT TOP 1 n.username
-                FROM ProfileDB.dbo.user_username n 
+                FROM ProfileDB.CW1.user_username n 
                 WHERE u.id = n.user_id
                 ORDER BY n.create_at DESC
             ) v
@@ -159,7 +159,7 @@ BEGIN
                     CRYPT_GEN_RANDOM(16) + CAST(';' + @Username + ';' + CONVERT(VARCHAR(23), @NOW, 121) + ';' AS VARBINARY(256));
             DECLARE @NewAccessToken VARCHAR(256) = CAST('' AS XML).value('xs:base64Binary(sql:variable("@RawBytes"))', 'VARCHAR(256)');
             
-            UPDATE ProfileDB.dbo.users SET 
+            UPDATE ProfileDB.CW1.users SET 
                 access_token = @AccessToken, 
                 expire_at = DATEADD(minute, 15, @NOW) 
                 WHERE id = @User_id;
@@ -168,7 +168,7 @@ BEGIN
                 CRYPT_GEN_RANDOM(32) + CAST(';' + @Username + ';' + CONVERT(VARCHAR(23), @NOW, 121) + ';' AS VARBINARY(256));
             DECLARE @NewRefreshToken VARCHAR(256) = CAST('' AS XML).value('xs:base64Binary(sql:variable("@RawBytes2"))', 'VARCHAR(256)');
 
-            INSERT INTO ProfileDB.dbo.user_refreshtoken
+            INSERT INTO ProfileDB.CW1.user_refreshtoken
             VALUES (@User_id, @RefreshToken, DATEADD(day, 7, @NOW));          
 
             SET @OutputAccessToken = @NewAccessToken;
@@ -179,7 +179,7 @@ BEGIN
         ELSE
 
             SELECT @User_id = u.id
-            FROM ProfileDB.dbo.users u
+            FROM ProfileDB.CW1.users u
             WHERE u.access_token like @AccessToken;
 
             SET @OutputAccessToken = @AccessToken;
@@ -193,7 +193,7 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_set_twofa
+CREATE OR ALTER PROCEDURE CW1.usp_set_twofa
     @AccessToken VARCHAR(MAX),
     @RefreshToken VARCHAR(MAX),
     @TotpSecret TEXT,
@@ -205,7 +205,7 @@ BEGIN
     SET NOCOUNT ON;
 
     DECLARE @User_id BIGINT;
-    EXEC dbo.usp_check_token
+    EXEC CW1.usp_check_token
         @AccessToken = @AccessToken,
         @RefreshToken = @RefreshToken,
         @User_id = @User_id OUTPUT,
@@ -214,7 +214,7 @@ BEGIN
 
     IF @User_id IS NOT NULL
     BEGIN
-        UPDATE ProfileDB.dbo.users SET 
+        UPDATE ProfileDB.CW1.users SET 
             twofa_totp_secret = @TotpSecret, 
             twofa_recovery_codes = @RecoveryCode
             WHERE id = @User_id;
@@ -227,7 +227,7 @@ END;
 GO
 
 
-CREATE OR ALTER PROCEDURE dbo.usp_get_twofa
+CREATE OR ALTER PROCEDURE CW1.usp_get_twofa
     @AccessToken VARCHAR(MAX),
     @RefreshToken VARCHAR(MAX),
     @TotpSecret TEXT OUTPUT,
@@ -238,7 +238,7 @@ BEGIN
     SET NOCOUNT ON;
 
     DECLARE @User_id BIGINT;
-    EXEC dbo.usp_check_token
+    EXEC CW1.usp_check_token
         @AccessToken = @AccessToken,
         @RefreshToken = @RefreshToken,
         @User_id = @User_id OUTPUT,
@@ -248,7 +248,7 @@ BEGIN
     IF @User_id IS NOT NULL
     BEGIN
         SELECT @TotpSecret = u.twofa_totp_secret
-        FROM ProfileDB.dbo.users u
+        FROM ProfileDB.CW1.users u
         WHERE u.id = @User_id;
 
         RETURN 0;
@@ -259,7 +259,7 @@ END;
 GO
 
 
-CREATE OR ALTER PROCEDURE dbo.usp_change_password
+CREATE OR ALTER PROCEDURE CW1.usp_change_password
     @AccessToken VARCHAR(MAX),
     @RefreshToken VARCHAR(MAX),
     @ApiPassword VARCHAR(MAX),
@@ -270,7 +270,7 @@ BEGIN
     SET NOCOUNT ON;
 
     DECLARE @User_id BIGINT;
-    EXEC dbo.usp_check_token
+    EXEC CW1.usp_check_token
         @AccessToken = @AccessToken,
         @RefreshToken = @RefreshToken,
         @User_id = @User_id OUTPUT,
@@ -287,7 +287,7 @@ BEGIN
         DECLARE @NOW DATETIME = GETDATE();
         DECLARE @Salt VARBINARY(16) = CRYPT_GEN_RANDOM(16);
 
-        INSERT INTO ProfileDB.dbo.user_password
+        INSERT INTO ProfileDB.CW1.user_password
         VALUES (@User_id, HASHBYTES('SHA2_256', @Salt + CAST(@ApiPassword AS VARBINARY(256))), @Salt, @NOW);
 
         RETURN 0;
@@ -302,10 +302,10 @@ GO
 
 
 
-CREATE OR ALTER PROCEDURE dbo.usp_update_preference
+CREATE OR ALTER PROCEDURE CW1.usp_update_preference
     @AccessToken VARCHAR(MAX),
     @RefreshToken VARCHAR(MAX),
-    @UserPreferences dbo.PreferenceList READONLY,
+    @UserPreferences CW1.PreferenceList READONLY,
     @OutputAccessToken VARCHAR(MAX) OUTPUT,
     @OutputRefreshToken VARCHAR(MAX) OUTPUT
 AS
@@ -313,7 +313,7 @@ BEGIN
     SET NOCOUNT ON;
 
     DECLARE @User_id BIGINT;
-    EXEC dbo.usp_check_token
+    EXEC CW1.usp_check_token
         @AccessToken = @AccessToken,
         @RefreshToken = @RefreshToken,
         @User_id = @User_id OUTPUT,
@@ -322,17 +322,17 @@ BEGIN
 
     IF @User_id IS NOT NULL
     BEGIN
-        INSERT INTO ProfileDB.dbo.user_preference
+        INSERT INTO ProfileDB.CW1.user_preference
         SELECT @User_id, p.preference
         FROM @UserPreferences AS p
         WHERE NOT EXISTS (
             SELECT 1
-            FROM ProfileDB.dbo.user_preference AS t
+            FROM ProfileDB.CW1.user_preference AS t
             WHERE t.user_id = @User_id and t.preference = p.preference
         );
 
         DELETE t
-        FROM ProfileDB.dbo.user_preference AS t
+        FROM ProfileDB.CW1.user_preference AS t
         WHERE NOT EXISTS (
             SELECT 1
             FROM @UserPreferences AS p
@@ -346,7 +346,7 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_update_profile
+CREATE OR ALTER PROCEDURE CW1.usp_update_profile
     @AccessToken VARCHAR(MAX),
     @RefreshToken VARCHAR(MAX),
     @CountryCode VARCHAR(3),
@@ -360,7 +360,7 @@ BEGIN
     SET NOCOUNT ON;
 
     DECLARE @User_id BIGINT;
-    EXEC dbo.usp_check_token
+    EXEC CW1.usp_check_token
         @AccessToken = @AccessToken,
         @RefreshToken = @RefreshToken,
         @User_id = @User_id OUTPUT,
@@ -369,7 +369,7 @@ BEGIN
 
     IF @User_id IS NOT NULL
     BEGIN
-        UPDATE ProfileDB.dbo.users SET 
+        UPDATE ProfileDB.CW1.users SET 
             country_code = @CountryCode,
             language_code = @LanguageCode,
             email = @Email,
@@ -384,7 +384,7 @@ END;
 GO
 
 
-CREATE OR ALTER PROCEDURE dbo.usp_delete_me
+CREATE OR ALTER PROCEDURE CW1.usp_delete_me
     @AccessToken VARCHAR(MAX),
     @RefreshToken VARCHAR(MAX),
     @OutputAccessToken VARCHAR(MAX) OUTPUT,
@@ -394,7 +394,7 @@ BEGIN
     SET NOCOUNT ON;
 
     DECLARE @User_id BIGINT;
-    EXEC dbo.usp_check_token
+    EXEC CW1.usp_check_token
         @AccessToken = @AccessToken,
         @RefreshToken = @RefreshToken,
         @User_id = @User_id OUTPUT,
@@ -404,7 +404,7 @@ BEGIN
     IF @User_id IS NOT NULL
     BEGIN
         DECLARE @NOW DATETIME = GETDATE();
-        UPDATE ProfileDB.dbo.users SET 
+        UPDATE ProfileDB.CW1.users SET 
             delete_at = @NOW
             WHERE id = @User_id;
 
@@ -423,7 +423,7 @@ END;
 GO
 
 
-CREATE OR ALTER PROCEDURE dbo.usp_delete_user
+CREATE OR ALTER PROCEDURE CW1.usp_delete_user
     @AccessToken VARCHAR(MAX),
     @RefreshToken VARCHAR(MAX),
     @Username VARCHAR(50),
@@ -435,7 +435,7 @@ BEGIN
 
     DECLARE @User_id BIGINT;
     DECLARE @User_role VARCHAR(10);
-    EXEC dbo.usp_check_token
+    EXEC CW1.usp_check_token
         @AccessToken = @AccessToken,
         @RefreshToken = @RefreshToken,
         @User_id = @User_id OUTPUT,
@@ -443,17 +443,17 @@ BEGIN
         @OutputRefreshToken = @OutputRefreshToken OUTPUT;
 
     SELECT @User_role = u.user_role
-    FROM ProfileDB.dbo.users u
+    FROM ProfileDB.CW1.users u
     WHERE u.id = @User_id
 
     IF @User_id IS NOT NULL AND @User_role = 'admin'
     BEGIN
         DECLARE @User_id_delete BIGINT;
         SELECT @User_id_delete = u.id
-        FROM ProfileDB.dbo.users u
+        FROM ProfileDB.CW1.users u
         OUTER APPLY (
             SELECT TOP 1 n.username
-            FROM ProfileDB.dbo.user_username n 
+            FROM ProfileDB.CW1.user_username n 
             WHERE u.id = n.user_id
             ORDER BY n.create_at DESC
         ) v
@@ -462,7 +462,7 @@ BEGIN
         IF @User_id_delete IS NOT NULL
         BEGIN
             DECLARE @NOW DATETIME = GETDATE();
-            UPDATE ProfileDB.dbo.users SET 
+            UPDATE ProfileDB.CW1.users SET 
                 delete_at = @NOW
                 WHERE id = @User_id_delete;
 
@@ -484,7 +484,7 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_delete_all_expire_user
+CREATE OR ALTER PROCEDURE CW1.usp_delete_all_expire_user
 AS
 BEGIN
     BEGIN TRY
@@ -492,7 +492,7 @@ BEGIN
 
         DECLARE @NOW DATETIME = GETDATE();
 
-        DELETE u FROM ProfileDB.dbo.users u
+        DELETE u FROM ProfileDB.CW1.users u
         WHERE u.delete_at is not null and DATEADD("day", 30, u.delete_at) <= @NOW
 
         COMMIT TRANSACTION
@@ -506,7 +506,7 @@ END;
 GO
 
 
-CREATE OR ALTER PROCEDURE dbo.usp_update_username
+CREATE OR ALTER PROCEDURE CW1.usp_update_username
     @AccessToken VARCHAR(MAX),
     @RefreshToken VARCHAR(MAX),
     @Username VARCHAR(50) OUTPUT,
@@ -517,26 +517,26 @@ BEGIN
     SET NOCOUNT ON;
 
     DECLARE @User_id BIGINT;
-    EXEC dbo.usp_check_token
+    EXEC CW1.usp_check_token
         @AccessToken = @AccessToken,
         @RefreshToken = @RefreshToken,
         @User_id = @User_id OUTPUT,
         @OutputAccessToken = @OutputAccessToken OUTPUT,
         @OutputRefreshToken = @OutputRefreshToken OUTPUT;
 
-    IF EXISTS (SELECT 1 FROM ProfileDB.dbo.user_username WHERE username like @Username)
+    IF EXISTS (SELECT 1 FROM ProfileDB.CW1.user_username WHERE username like @Username)
         THROW 50003, 'Username is used', 1;
 
     DECLARE @NOW DATETIME = GETDATE();
 
-    INSERT INTO ProfileDB.dbo.user_username
+    INSERT INTO ProfileDB.CW1.user_username
     VALUES (@Username, @User_id, @NOW);
 
     RETURN 0;
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_get_me
+CREATE OR ALTER PROCEDURE CW1.usp_get_me
     @AccessToken VARCHAR(MAX),
     @RefreshToken VARCHAR(MAX),
     @OutputAccessToken VARCHAR(MAX) OUTPUT,
@@ -546,7 +546,7 @@ BEGIN
     SET NOCOUNT ON;
 
     DECLARE @User_id BIGINT;
-    EXEC dbo.usp_check_token
+    EXEC CW1.usp_check_token
         @AccessToken = @AccessToken,
         @RefreshToken = @RefreshToken,
         @User_id = @User_id OUTPUT,
@@ -556,10 +556,10 @@ BEGIN
     IF @User_id IS NOT NULL
     BEGIN
         SELECT v.username, u.country_code, u.language_code, u.email, u.profile_pic, u.user_role
-        FROM ProfileDB.dbo.users u
+        FROM ProfileDB.CW1.users u
         OUTER APPLY (
             SELECT TOP 1 n.username
-            FROM ProfileDB.dbo.user_username n 
+            FROM ProfileDB.CW1.user_username n 
             WHERE u.id = n.user_id
             ORDER BY n.create_at DESC
         ) v
@@ -572,7 +572,7 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_get_user
+CREATE OR ALTER PROCEDURE CW1.usp_get_user
     @AccessToken VARCHAR(MAX),
     @RefreshToken VARCHAR(MAX),
     @Username VARCHAR(50),
@@ -583,7 +583,7 @@ BEGIN
     SET NOCOUNT ON;
 
     DECLARE @User_id BIGINT;
-    EXEC dbo.usp_check_token
+    EXEC CW1.usp_check_token
         @AccessToken = @AccessToken,
         @RefreshToken = @RefreshToken,
         @User_id = @User_id OUTPUT,
@@ -593,10 +593,10 @@ BEGIN
     IF @User_id IS NOT NULL
     BEGIN
         SELECT v.username, u.country_code, u.language_code, u.email, u.profile_pic, u.user_role
-        FROM ProfileDB.dbo.users u
+        FROM ProfileDB.CW1.users u
         OUTER APPLY (
             SELECT TOP 1 n.username
-            FROM ProfileDB.dbo.user_username n 
+            FROM ProfileDB.CW1.user_username n 
             WHERE u.id = n.user_id
             ORDER BY n.create_at DESC
         ) v
@@ -611,7 +611,7 @@ GO
 
 
 
-CREATE OR ALTER PROCEDURE dbo.usp_get_all_users
+CREATE OR ALTER PROCEDURE CW1.usp_get_all_users
     @AccessToken VARCHAR(MAX),
     @RefreshToken VARCHAR(MAX),
     @OutputAccessToken VARCHAR(MAX) OUTPUT,
@@ -622,7 +622,7 @@ BEGIN
 
     DECLARE @User_id BIGINT;
     DECLARE @User_role VARCHAR(10);
-    EXEC dbo.usp_check_token
+    EXEC CW1.usp_check_token
         @AccessToken = @AccessToken,
         @RefreshToken = @RefreshToken,
         @User_id = @User_id OUTPUT,
@@ -630,12 +630,12 @@ BEGIN
         @OutputRefreshToken = @OutputRefreshToken OUTPUT;
 
     SELECT @User_role = u.user_role
-    FROM ProfileDB.dbo.users u
+    FROM ProfileDB.CW1.users u
     WHERE u.id = @User_id
 
     IF @User_id IS NOT NULL AND @User_role = 'admin'
     BEGIN
-        SELECT * FROM ProfileDB.dbo.vw_active_users;
+        SELECT * FROM ProfileDB.CW1.vw_active_users;
     
         RETURN 0;
     END;
@@ -645,7 +645,7 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_get_user_stat
+CREATE OR ALTER PROCEDURE CW1.usp_get_user_stat
     @AccessToken VARCHAR(MAX),
     @RefreshToken VARCHAR(MAX),
     @OutputAccessToken VARCHAR(MAX) OUTPUT,
@@ -655,7 +655,7 @@ BEGIN
     SET NOCOUNT ON;
 
     DECLARE @User_id BIGINT;
-    EXEC dbo.usp_check_token
+    EXEC CW1.usp_check_token
         @AccessToken = @AccessToken,
         @RefreshToken = @RefreshToken,
         @User_id = @User_id OUTPUT,
@@ -666,7 +666,7 @@ BEGIN
     BEGIN
         SELECT a.total_distance, a.total_activity_count, a.total_activity_time, 
             a.total_trail_count, a.total_site_visit_count
-        FROM ActivityDB.dbo.vw_get_stat a
+        FROM ActivityDB.CW1.vw_get_stat a
         WHERE a.user_id = @User_id
     
         RETURN 0;
@@ -676,7 +676,7 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE dbo.usp_get_saved_trail
+CREATE OR ALTER PROCEDURE CW1.usp_get_saved_trail
     @AccessToken VARCHAR(MAX),
     @RefreshToken VARCHAR(MAX),
     @OutputAccessToken VARCHAR(MAX) OUTPUT,
@@ -686,7 +686,7 @@ BEGIN
     SET NOCOUNT ON;
 
     DECLARE @User_id BIGINT;
-    EXEC dbo.usp_check_token
+    EXEC CW1.usp_check_token
         @AccessToken = @AccessToken,
         @RefreshToken = @RefreshToken,
         @User_id = @User_id OUTPUT,
@@ -696,7 +696,7 @@ BEGIN
     IF @User_id IS NOT NULL
     BEGIN
         SELECT b.name, b.lat_lng_z, b.description, b.difficulty, b.type, b.thumbnail
-        FROM TrailDB.dbo.vw_bookmarks b
+        FROM TrailDB.CW1.vw_bookmarks b
         WHERE b.user_id = @User_id
     
         RETURN 0;
@@ -706,19 +706,19 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER VIEW dbo.vw_active_users AS
+CREATE OR ALTER VIEW CW1.vw_active_users AS
 SELECT v.username, u.country_code, u.language_code, u.email, u.profile_pic, u.user_role
-FROM ProfileDB.dbo.users u
+FROM ProfileDB.CW1.users u
 OUTER APPLY (
     SELECT TOP 1 n.username
-    FROM ProfileDB.dbo.user_username n 
+    FROM ProfileDB.CW1.user_username n 
     WHERE u.id = n.user_id
     ORDER BY n.create_at DESC
 ) v
 WHERE u.delete_at is null;
 GO
 
-CREATE OR ALTER VIEW dbo.vw_user_preferences AS
+CREATE OR ALTER VIEW CW1.vw_user_preferences AS
 select user_id,
     new_preference,
     case when new_preference like '% walk %' then 1 else 0 end as walk,
@@ -740,14 +740,14 @@ select user_id,
     case when new_preference like '% beach %' then 1 else 0 end as beach
 from (
     select user_id, string_agg(' ' + preference + ' ', '|') as new_preference
-    from ProfileDB.dbo.user_preference
+    from ProfileDB.CW1.user_preference
     group by user_id
 ) as p
 GO
 
 
-CREATE OR ALTER TRIGGER dbo.trg_user_log
-ON ProfileDB.dbo.users
+CREATE OR ALTER TRIGGER CW1.trg_user_log
+ON ProfileDB.CW1.users
 AFTER UPDATE
 AS
 BEGIN
@@ -755,7 +755,7 @@ BEGIN
 
     IF NOT EXISTS (SELECT 1 FROM inserted) RETURN;
 
-    INSERT INTO ProfileDB.dbo.user_audit_log (
+    INSERT INTO ProfileDB.CW1.user_audit_log (
         user_id, old_user_role, new_user_role, update_by, update_at
     )
     SELECT i.id, d.user_role, i.user_role, SUSER_SNAME(), GETDATE()
