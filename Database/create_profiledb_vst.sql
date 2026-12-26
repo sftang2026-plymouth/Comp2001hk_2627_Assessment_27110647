@@ -227,7 +227,7 @@ END;
 GO
 
 
-CREATE OR ALTER PROCEDURE CW1.usp_get_twofa
+CREATE OR ALTER PROCEDURE CW1.usp_get_my_twofa
     @AccessToken VARCHAR(MAX),
     @RefreshToken VARCHAR(MAX),
     @TotpSecret TEXT OUTPUT,
@@ -254,6 +254,66 @@ BEGIN
         RETURN 0;
     END;
     ELSE
+        RETURN 1;
+END;
+GO
+
+
+CREATE OR ALTER PROCEDURE CW1.usp_remove_user_twofa
+    @AccessToken VARCHAR(MAX),
+    @RefreshToken VARCHAR(MAX),
+    @Username VARCHAR(50),
+    @OutputAccessToken VARCHAR(MAX) OUTPUT,
+    @OutputRefreshToken VARCHAR(MAX) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @User_id BIGINT;
+    DECLARE @User_role VARCHAR(10);
+    EXEC CW1.usp_check_token
+        @AccessToken = @AccessToken,
+        @RefreshToken = @RefreshToken,
+        @User_id = @User_id OUTPUT,
+        @OutputAccessToken = @OutputAccessToken OUTPUT,
+        @OutputRefreshToken = @OutputRefreshToken OUTPUT;
+
+    SELECT @User_role = u.user_role
+    FROM ProfileDB.CW1.users u
+    WHERE u.id = @User_id
+
+    IF @User_id IS NOT NULL AND @User_role = 'admin'
+    BEGIN
+        DECLARE @User_id_modify BIGINT;
+        SELECT @User_id_modify = u.id
+        FROM ProfileDB.CW1.users u
+        OUTER APPLY (
+            SELECT TOP 1 n.username
+            FROM ProfileDB.CW1.user_username n 
+            WHERE u.id = n.user_id
+            ORDER BY n.create_at DESC
+        ) v
+        WHERE v.username = @Username and u.delete_at is not null;
+
+        IF @User_id_modify IS NOT NULL
+        BEGIN
+            UPDATE ProfileDB.CW1.users SET 
+                twofa_totp_secret = null, 
+                twofa_recovery_codes = null
+                WHERE id = @User_id_modify;
+
+            IF @@ROWCOUNT = 1
+            BEGIN
+                RETURN 0;
+            END;
+            ELSE
+                RETURN 1;
+        END;
+        ELSE
+            RETURN 1;
+    END;
+    ELSE
+        THROW 50005, 'User role has no permission to access', 1;
         RETURN 1;
 END;
 GO
@@ -295,7 +355,7 @@ BEGIN
     ELSE
         SET @OutputAccessToken = NULL;
         SET @OutputRefreshToken = NULL;
-        THROW 50004, 'Do not use previous password', 1;
+        THROW 50004, 'Using previous password is not allowed', 1;
         RETURN 1;
 END;
 GO
@@ -468,8 +528,66 @@ BEGIN
 
             IF @@ROWCOUNT = 1
             BEGIN
-                SET @OutputAccessToken = NULL;
-                SET @OutputRefreshToken = NULL;
+                RETURN 0;
+            END;
+            ELSE
+                RETURN 1;
+        END;
+        ELSE
+            RETURN 1;
+    END;
+    ELSE
+        THROW 50005, 'User role has no permission to access', 1;
+        RETURN 1;
+END;
+GO
+
+
+CREATE OR ALTER PROCEDURE CW1.usp_undo_delete_user
+    @AccessToken VARCHAR(MAX),
+    @RefreshToken VARCHAR(MAX),
+    @Username VARCHAR(50),
+    @OutputAccessToken VARCHAR(MAX) OUTPUT,
+    @OutputRefreshToken VARCHAR(MAX) OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @User_id BIGINT;
+    DECLARE @User_role VARCHAR(10);
+    EXEC CW1.usp_check_token
+        @AccessToken = @AccessToken,
+        @RefreshToken = @RefreshToken,
+        @User_id = @User_id OUTPUT,
+        @OutputAccessToken = @OutputAccessToken OUTPUT,
+        @OutputRefreshToken = @OutputRefreshToken OUTPUT;
+
+    SELECT @User_role = u.user_role
+    FROM ProfileDB.CW1.users u
+    WHERE u.id = @User_id
+
+    IF @User_id IS NOT NULL AND @User_role = 'admin'
+    BEGIN
+        DECLARE @User_id_modify BIGINT;
+        SELECT @User_id_modify = u.id
+        FROM ProfileDB.CW1.users u
+        OUTER APPLY (
+            SELECT TOP 1 n.username
+            FROM ProfileDB.CW1.user_username n 
+            WHERE u.id = n.user_id
+            ORDER BY n.create_at DESC
+        ) v
+        WHERE v.username = @Username and u.delete_at is not null;
+
+        IF @User_id_modify IS NOT NULL
+        BEGIN
+            DECLARE @NOW DATETIME = GETDATE();
+            UPDATE ProfileDB.CW1.users SET 
+                delete_at = null
+                WHERE id = @User_id_modify;
+
+            IF @@ROWCOUNT = 1
+            BEGIN
                 RETURN 0;
             END;
             ELSE
@@ -526,8 +644,14 @@ BEGIN
 
     IF EXISTS (SELECT 1 FROM ProfileDB.CW1.user_username WHERE username like @Username)
         THROW 50003, 'Username is used', 1;
-
+        
     DECLARE @NOW DATETIME = GETDATE();
+    IF EXISTS (SELECT 1 FROM (SELECT TOP 1 n.username, n.create_at
+            FROM ProfileDB.CW1.user_username n 
+            WHERE n.user_id = @User_id
+            ORDER BY n.create_at DESC) v
+        WHERE DATEADD("day", 1, v.create_at) <= @NOW )
+        THROW 50006, 'Cannot change Username too soon', 1;
 
     INSERT INTO ProfileDB.CW1.user_username
     VALUES (@Username, @User_id, @NOW);
@@ -645,7 +769,7 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE CW1.usp_get_user_stat
+CREATE OR ALTER PROCEDURE CW1.usp_get_my_stat
     @AccessToken VARCHAR(MAX),
     @RefreshToken VARCHAR(MAX),
     @OutputAccessToken VARCHAR(MAX) OUTPUT,
@@ -676,7 +800,7 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE CW1.usp_get_saved_trail
+CREATE OR ALTER PROCEDURE CW1.usp_get_my_saved_trail
     @AccessToken VARCHAR(MAX),
     @RefreshToken VARCHAR(MAX),
     @OutputAccessToken VARCHAR(MAX) OUTPUT,
@@ -718,9 +842,20 @@ OUTER APPLY (
 WHERE u.delete_at is null;
 GO
 
+CREATE OR ALTER VIEW CW1.vw_users AS
+SELECT u.id, v.username, u.country_code, u.language_code, u.email, u.profile_pic, u.user_role
+FROM ProfileDB.CW1.users u
+OUTER APPLY (
+    SELECT TOP 1 n.username
+    FROM ProfileDB.CW1.user_username n 
+    WHERE u.id = n.user_id
+    ORDER BY n.create_at DESC
+) v
+WHERE u.delete_at is null;
+GO
+
 CREATE OR ALTER VIEW CW1.vw_user_preferences AS
 select user_id,
-    new_preference,
     case when new_preference like '% walk %' then 1 else 0 end as walk,
     case when new_preference like '% jog %' then 1 else 0 end as jog,
     case when new_preference like '% run %' then 1 else 0 end as run,
@@ -731,7 +866,7 @@ select user_id,
     case when new_preference like '% solo %' then 1 else 0 end as solo,
     case when new_preference like '% pet %' then 1 else 0 end as pet,
     case when new_preference like '% couple %' then 1 else 0 end as couple,
-    case when new_preference like '% group %' then 1 else 0 end as g,
+    case when new_preference like '% clan %' then 1 else 0 end as clan,
     case when new_preference like '% street %' then 1 else 0 end as street,
     case when new_preference like '% park %' then 1 else 0 end as park,
     case when new_preference like '% heritage %' then 1 else 0 end as heritage,

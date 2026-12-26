@@ -4,10 +4,13 @@ BEGIN
 END;
 GO
 
-IF NOT EXISTS (SELECT name FROM sys.schemas WHERE name = N'CW1')
+IF EXISTS (SELECT name FROM sys.schemas WHERE name = N'CW1')
 BEGIN
-    EXEC('CREATE SCHEMA CW1 AUTHORIZATION dbo');
+    EXEC('DROP SCHEMA CW1');
 END;
+GO
+
+CREATE SCHEMA CW1 AUTHORIZATION dbo;
 GO
 
 IF OBJECT_ID(N'ProfileDB.CW1.users', N'U') IS NULL
@@ -48,7 +51,7 @@ GO
 IF OBJECT_ID(N'ProfileDB.CW1.user_password', N'U') IS NULL
 BEGIN
 CREATE TABLE ProfileDB.CW1.user_password (
-    user_id  BIGINT,
+    user_id  BIGINT NOT NULL,
     saltpassword VARBINARY(MAX) NOT NULL,
     salt VARBINARY(MAX) NOT NULL,
     create_at DATETIME NOT NULL,
@@ -60,7 +63,7 @@ GO
 IF OBJECT_ID(N'ProfileDB.CW1.user_refreshtoken', N'U') IS NULL
 BEGIN
 CREATE TABLE ProfileDB.CW1.user_refreshtoken (
-    user_id  BIGINT,
+    user_id  BIGINT NOT NULL,
     refresh_token VARCHAR(MAX) NOT NULL,
     expire_at DATETIME NOT NULL,
     CONSTRAINT FK_user_refreshtoken_users FOREIGN KEY (user_id) REFERENCES ProfileDB.CW1.users (id)
@@ -71,13 +74,13 @@ GO
 IF OBJECT_ID(N'ProfileDB.CW1.user_preference', N'U') IS NULL
 BEGIN
 CREATE TABLE ProfileDB.CW1.user_preference (
-    user_id  BIGINT,
-    preference VARCHAR(10),
+    user_id  BIGINT NOT NULL,
+    preference VARCHAR(10) NOT NULL,
     CONSTRAINT FK_user_preference_users FOREIGN KEY (user_id) REFERENCES ProfileDB.CW1.users (id),
     CONSTRAINT UQ_user_preference_userid_preference UNIQUE (user_id, preference),
     CHECK (preference IN (
         'walk', 'jog', 'run', 'hike', 'bike', 'drive', 'swim', 'dive',
-        'solo', 'pet', 'couple', 'group',
+        'solo', 'pet', 'couple', 'circle',
         'street', 'park', 'heritage', 'hill', 'forest', 'beach'
     ))
 );
