@@ -7,7 +7,7 @@ DECLARE @ChangePassword VARCHAR(MAX) = 'A1D324F0C0231EE21AB232FEE--';
 DECLARE @OutputAccessToken VARCHAR(256);
 DECLARE @OutputRefreshToken VARCHAR(256);
 
-EXEC dbo.usp_login
+EXEC CW1.usp_login
     @Username = @Username,
     @ApiPassword = @ApiPassword,
     @OutputAccessToken = @OutputAccessToken OUTPUT,
@@ -15,7 +15,7 @@ EXEC dbo.usp_login
 
 SELECT @OutputAccessToken, @OutputRefreshToken;
 
-EXEC dbo.usp_change_password
+EXEC CW1.usp_change_password
     @OutputAccessToken,
     @OutputRefreshToken,
     @ChangePassword,

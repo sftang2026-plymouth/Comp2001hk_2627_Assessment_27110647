@@ -6,13 +6,13 @@ DECLARE @ApiPassword VARCHAR(MAX) = 'A1D324F0C0231EE21AB232FEE--';
 DECLARE @OutputAccessToken VARCHAR(256);
 DECLARE @OutputRefreshToken VARCHAR(256);
 
-EXEC dbo.usp_login
+EXEC CW1.usp_login
     @Username = @Username,
     @ApiPassword = @ApiPassword,
     @OutputAccessToken = @OutputAccessToken OUTPUT,
     @OutputRefreshToken = @OutputRefreshToken OUTPUT;
 
-EXEC dbo.usp_get_all_users
+EXEC CW1.usp_get_all_users
     @OutputAccessToken,
     @OutputRefreshToken,
     @OutputAccessToken = @OutputAccessToken OUTPUT,

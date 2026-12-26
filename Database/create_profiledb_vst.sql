@@ -389,7 +389,7 @@ BEGIN
             SELECT 1
             FROM ProfileDB.CW1.user_preference AS t
             WHERE t.user_id = @User_id and t.preference = p.preference
-        );
+        )
 
         DELETE t
         FROM ProfileDB.CW1.user_preference AS t
@@ -397,7 +397,7 @@ BEGIN
             SELECT 1
             FROM @UserPreferences AS p
             WHERE t.user_id = @User_id and t.preference = p.preference
-        );
+        ) and t.user_id = @User_id;
 
         RETURN 0;
     END;

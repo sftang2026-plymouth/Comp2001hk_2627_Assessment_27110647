@@ -80,7 +80,7 @@ CREATE TABLE ProfileDB.CW1.user_preference (
     CONSTRAINT UQ_user_preference_userid_preference UNIQUE (user_id, preference),
     CHECK (preference IN (
         'walk', 'jog', 'run', 'hike', 'bike', 'drive', 'swim', 'dive',
-        'solo', 'pet', 'couple', 'circle',
+        'solo', 'pet', 'couple', 'clan',
         'street', 'park', 'heritage', 'hill', 'forest', 'beach'
     ))
 );

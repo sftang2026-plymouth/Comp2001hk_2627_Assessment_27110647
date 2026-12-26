@@ -6,7 +6,7 @@ DECLARE @ApiPassword VARCHAR(MAX) = 'A1D324F0C0231EE21AB232FEE--';
 DECLARE @OutputAccessToken VARCHAR(256);
 DECLARE @OutputRefreshToken VARCHAR(256);
 
-EXEC dbo.usp_login
+EXEC CW1.usp_login
     @Username = @Username,
     @ApiPassword = @ApiPassword,
     @OutputAccessToken = @OutputAccessToken OUTPUT,
@@ -14,12 +14,12 @@ EXEC dbo.usp_login
 
 SELECT @OutputAccessToken, @OutputRefreshToken;
 
-DECLARE @MyPreferences AS dbo.PreferenceList;
+DECLARE @MyPreferences AS CW1.PreferenceList;
 
 INSERT INTO @MyPreferences
 VALUES ('run'), ('solo'), ('hill'), ('street');
 
-EXEC dbo.usp_update_preference
+EXEC CW1.usp_update_preference
     @OutputAccessToken,
     @OutputRefreshToken,
     @MyPreferences,

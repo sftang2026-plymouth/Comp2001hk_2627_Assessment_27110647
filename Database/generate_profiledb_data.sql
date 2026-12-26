@@ -55,3 +55,43 @@ EXEC CW1.usp_update_profile
     @ProfilePic = null,
     @OutputAccessToken = @AdaAT OUTPUT,
     @OutputRefreshToken = @AdaRT OUTPUT;
+
+UPDATE ProfileDB.CW1.users SET 
+    user_role = 'admin'
+    WHERE id = 1;
+
+
+
+DECLARE @GraceP AS CW1.PreferenceList;
+DECLARE @TimP AS CW1.PreferenceList;
+DECLARE @AdaP AS CW1.PreferenceList;
+
+INSERT INTO @GraceP
+VALUES ('run'), ('solo'), ('hill'), ('street');
+INSERT INTO @TimP
+VALUES ('hike'), ('dive'), ('couple'), ('street'), ('beach');
+INSERT INTO @AdaP
+VALUES ('hike'), ('pet'), ('clan'), ('park'), ('heritage');
+
+EXEC CW1.usp_update_preference
+    @GraceAT,
+    @GraceRT,
+    @GraceP,
+    @OutputAccessToken = @GraceAT OUTPUT,
+    @OutputRefreshToken = @GraceRT OUTPUT;
+
+EXEC CW1.usp_update_preference
+    @AccessToken = @TimAT,
+    @RefreshToken = @TimRT,
+    @UserPreferences = @TimP,
+    @OutputAccessToken = @TimAT OUTPUT,
+    @OutputRefreshToken = @TimRT OUTPUT;
+
+EXEC CW1.usp_update_preference
+    @AccessToken = @AdaAT,
+    @RefreshToken = @AdaRT,
+    @UserPreferences = @AdaP,
+    @OutputAccessToken = @AdaAT OUTPUT,
+    @OutputRefreshToken = @AdaRT OUTPUT;
+
+
