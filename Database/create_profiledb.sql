@@ -100,6 +100,17 @@ CREATE TABLE ProfileDB.CW1.user_audit_log (
 END;
 GO
 
+IF OBJECT_ID(N'ProfileDB.CW1.user_register_log', N'U') IS NULL
+BEGIN
+CREATE TABLE ProfileDB.CW1.user_register_log (
+    user_id  BIGINT,
+    new_username VARCHAR(50),
+    register_at DATETIME,
+    CONSTRAINT FK_user_register_log_users FOREIGN KEY (user_id) REFERENCES ProfileDB.CW1.users (id)
+);
+END;
+GO
+
 USE ProfileDB;
 GO
 

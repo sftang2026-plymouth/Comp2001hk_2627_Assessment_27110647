@@ -1,0 +1,25 @@
+USE ProfileDB;
+GO
+
+DECLARE @Username VARCHAR(50) = 'Test';
+DECLARE @ApiPassword VARCHAR(MAX) = 'A1D324F0C0231EE21AB232FEE';
+DECLARE @UpdateUsername VARCHAR(MAX) = 'Test2';
+DECLARE @OutputAccessToken VARCHAR(256);
+DECLARE @OutputRefreshToken VARCHAR(256);
+
+EXEC CW1.usp_login
+    @Username = @Username,
+    @ApiPassword = @ApiPassword,
+    @OutputAccessToken = @OutputAccessToken OUTPUT,
+    @OutputRefreshToken = @OutputRefreshToken OUTPUT;
+
+SELECT @OutputAccessToken, @OutputRefreshToken;
+
+EXEC CW1.usp_update_username
+    @OutputAccessToken,
+    @OutputRefreshToken,
+    @UpdateUsername,
+    @OutputAccessToken = @OutputAccessToken OUTPUT,
+    @OutputRefreshToken = @OutputRefreshToken OUTPUT;
+
+SELECT @OutputAccessToken, @OutputRefreshToken;

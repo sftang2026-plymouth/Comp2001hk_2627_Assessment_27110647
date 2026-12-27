@@ -646,7 +646,7 @@ BEGIN
         THROW 50003, 'Username is used', 1;
         
     DECLARE @NOW DATETIME = GETDATE();
-    IF EXISTS (SELECT 1 FROM (SELECT TOP 1 n.username, n.create_at
+    IF NOT EXISTS (SELECT 1 FROM (SELECT TOP 1 n.username, n.create_at
             FROM ProfileDB.CW1.user_username n 
             WHERE n.user_id = @User_id
             ORDER BY n.create_at DESC) v
@@ -880,6 +880,29 @@ from (
 ) as p
 GO
 
+CREATE OR ALTER TRIGGER CW1.trg_register_log
+ON ProfileDB.CW1.user_username
+AFTER INSERT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF NOT EXISTS (SELECT 1 FROM inserted) RETURN;
+
+    INSERT INTO ProfileDB.CW1.user_register_log (
+        user_id, new_username, register_at
+    )
+    SELECT i.user_id, i.username, GETDATE()
+    FROM inserted i
+    OUTER APPLY
+    (
+        SELECT COUNT(username) as username_count, user_id
+        FROM ProfileDB.CW1.user_username
+        GROUP BY user_id
+    ) u
+    WHERE u.username_count = 1 and i.user_id = u.user_id;
+END;
+GO
 
 CREATE OR ALTER TRIGGER CW1.trg_user_log
 ON ProfileDB.CW1.users
