@@ -1,0 +1,1 @@
+Select * from ProfileDB.CW1.vw_user_preferences;

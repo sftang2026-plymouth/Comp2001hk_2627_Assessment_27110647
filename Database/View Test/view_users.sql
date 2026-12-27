@@ -1,0 +1,1 @@
+Select * From ProfileDB.CW1.vw_users;
