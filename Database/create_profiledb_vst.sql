@@ -605,19 +605,58 @@ GO
 CREATE OR ALTER PROCEDURE CW1.usp_delete_all_expire_user
 AS
 BEGIN
+    SET XACT_ABORT ON;
+
     BEGIN TRY
         BEGIN TRANSACTION
 
         DECLARE @NOW DATETIME = GETDATE();
+
+        Update target
+            SET user_id = null
+            FROM ProfileDB.CW1.user_username target
+            left join ProfileDB.CW1.users u ON target.user_id = u.id
+            WHERE u.delete_at is not null and DATEADD("day", 30, u.delete_at) <= @NOW
+
+        Delete target
+            FROM ProfileDB.CW1.user_password target
+            left join ProfileDB.CW1.users u ON target.user_id = u.id
+            WHERE u.delete_at is not null and DATEADD("day", 30, u.delete_at) <= @NOW
+
+        Delete target
+            FROM ProfileDB.CW1.user_password target
+            left join ProfileDB.CW1.users u ON target.user_id = u.id
+            WHERE u.delete_at is not null and DATEADD("day", 30, u.delete_at) <= @NOW
+
+        Delete target
+            FROM ProfileDB.CW1.user_preference target
+            left join ProfileDB.CW1.users u ON target.user_id = u.id
+            WHERE u.delete_at is not null and DATEADD("day", 30, u.delete_at) <= @NOW
+
+        Delete target
+            FROM ProfileDB.CW1.user_refreshtoken target
+            left join ProfileDB.CW1.users u ON target.user_id = u.id
+            WHERE u.delete_at is not null and DATEADD("day", 30, u.delete_at) <= @NOW
+
+        Delete target
+            FROM ProfileDB.CW1.user_audit_log target
+            left join ProfileDB.CW1.users u ON target.user_id = u.id
+            WHERE u.delete_at is not null and DATEADD("day", 30, u.delete_at) <= @NOW
+
+         Delete target
+            FROM ProfileDB.CW1.user_register_log target
+            left join ProfileDB.CW1.users u ON target.user_id = u.id
+            WHERE u.delete_at is not null and DATEADD("day", 30, u.delete_at) <= @NOW       
 
         DELETE u FROM ProfileDB.CW1.users u
         WHERE u.delete_at is not null and DATEADD("day", 30, u.delete_at) <= @NOW
 
         COMMIT TRANSACTION
     END TRY
-    BEGIN CATCH
+    BEGIN CATCH 
         IF @@TRANCOUNT > 0
-            ROLLBACK TRANSACTION
+            ROLLBACK TRANSACTION;
+
         THROW;
     END CATCH;
 END;
