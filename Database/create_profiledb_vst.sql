@@ -293,7 +293,7 @@ BEGIN
             WHERE u.id = n.user_id
             ORDER BY n.create_at DESC
         ) v
-        WHERE v.username = @Username and u.delete_at is not null;
+        WHERE v.username = @Username and u.delete_at is null;
 
         IF @User_id_modify IS NOT NULL
         BEGIN
