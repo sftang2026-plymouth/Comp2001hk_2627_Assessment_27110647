@@ -12,8 +12,14 @@ EXEC CW1.usp_login
     @OutputAccessToken = @OutputAccessToken OUTPUT,
     @OutputRefreshToken = @OutputRefreshToken OUTPUT;
 
+Select id, delete_at From ProfileDB.CW1.users 
+Where id = (Select user_id from ProfileDB.CW1.user_username where username like @Username);
+
 EXEC CW1.usp_delete_me
     @AccessToken = @OutputAccessToken,
     @RefreshToken = @OutputRefreshToken,
     @OutputAccessToken = @OutputAccessToken OUTPUT,
     @OutputRefreshToken = @OutputRefreshToken OUTPUT;
+    
+Select id, delete_at From ProfileDB.CW1.users 
+Where id = (Select user_id from ProfileDB.CW1.user_username where username like @Username);

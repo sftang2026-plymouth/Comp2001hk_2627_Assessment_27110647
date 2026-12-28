@@ -12,12 +12,13 @@ EXEC CW1.usp_login
     @OutputAccessToken = @OutputAccessToken OUTPUT,
     @OutputRefreshToken = @OutputRefreshToken OUTPUT;
 
-SELECT @OutputAccessToken, @OutputRefreshToken;
-
 DECLARE @MyPreferences AS CW1.PreferenceList;
 
 INSERT INTO @MyPreferences
 VALUES ('swim'), ('couple'), ('hill');
+
+Select * from ProfileDB.CW1.user_preference 
+Where user_id = (Select user_id from ProfileDB.CW1.user_username where username like @Username);
 
 EXEC CW1.usp_update_preference
     @OutputAccessToken,
@@ -26,4 +27,5 @@ EXEC CW1.usp_update_preference
     @OutputAccessToken = @OutputAccessToken OUTPUT,
     @OutputRefreshToken = @OutputRefreshToken OUTPUT;
 
-
+Select * from ProfileDB.CW1.user_preference 
+Where user_id = (Select user_id from ProfileDB.CW1.user_username where username like @Username);

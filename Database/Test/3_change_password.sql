@@ -13,7 +13,8 @@ EXEC CW1.usp_login
     @OutputAccessToken = @OutputAccessToken OUTPUT,
     @OutputRefreshToken = @OutputRefreshToken OUTPUT;
 
-SELECT @OutputAccessToken, @OutputRefreshToken;
+SELECT * from ProfileDB.CW1.user_password
+Where user_id = (Select user_id from ProfileDB.CW1.user_username where username like @Username);
 
 EXEC CW1.usp_change_password
     @OutputAccessToken,
@@ -22,4 +23,5 @@ EXEC CW1.usp_change_password
     @OutputAccessToken = @OutputAccessToken OUTPUT,
     @OutputRefreshToken = @OutputRefreshToken OUTPUT;
 
-SELECT @OutputAccessToken, @OutputRefreshToken;
+SELECT * from ProfileDB.CW1.user_password
+Where user_id = (Select user_id from ProfileDB.CW1.user_username where username like @Username);

@@ -14,6 +14,9 @@ EXEC CW1.usp_login
     @OutputAccessToken = @OutputAccessToken OUTPUT,
     @OutputRefreshToken = @OutputRefreshToken OUTPUT;
 
+Select id, twofa_totp_secret, twofa_recovery_codes From ProfileDB.CW1.users 
+Where id = (Select user_id from ProfileDB.CW1.user_username where username like @Username);
+
 EXEC CW1.usp_set_twofa
     @AccessToken = @OutputAccessToken,
     @RefreshToken = @OutputRefreshToken,
@@ -21,3 +24,6 @@ EXEC CW1.usp_set_twofa
     @RecoveryCode = @RecoveryCode,
     @OutputAccessToken = @OutputAccessToken OUTPUT,
     @OutputRefreshToken = @OutputRefreshToken OUTPUT;
+    
+Select id, twofa_totp_secret, twofa_recovery_codes From ProfileDB.CW1.users 
+Where id = (Select user_id from ProfileDB.CW1.user_username where username like @Username);

@@ -12,6 +12,12 @@ EXEC CW1.usp_login
     @OutputAccessToken = @OutputAccessToken OUTPUT,
     @OutputRefreshToken = @OutputRefreshToken OUTPUT;
 
+EXEC CW1.usp_get_me
+    @AccessToken = @OutputAccessToken,
+    @RefreshToken = @OutputRefreshToken,
+    @OutputAccessToken = @OutputAccessToken OUTPUT,
+    @OutputRefreshToken = @OutputRefreshToken OUTPUT;
+
 EXEC CW1.usp_update_profile
     @AccessToken = @OutputAccessToken,
     @RefreshToken = @OutputRefreshToken,
@@ -19,5 +25,11 @@ EXEC CW1.usp_update_profile
     @LanguageCode = "en-GB",
     @Email = "test@student.plymouth.ac.uk",
     @ProfilePic = "https://picsum.photos/200",
+    @OutputAccessToken = @OutputAccessToken OUTPUT,
+    @OutputRefreshToken = @OutputRefreshToken OUTPUT;
+
+EXEC CW1.usp_get_me
+    @AccessToken = @OutputAccessToken,
+    @RefreshToken = @OutputRefreshToken,
     @OutputAccessToken = @OutputAccessToken OUTPUT,
     @OutputRefreshToken = @OutputRefreshToken OUTPUT;
